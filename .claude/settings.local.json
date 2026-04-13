@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python main.py)",
+      "Bash(python -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\('Name:', d.get\\('name'\\)\\); print\\('mu_pct:', d.get\\('mu_pct'\\)\\); print\\('OK' if d.get\\('name'\\) else 'ERR:'+str\\(d\\)\\)\")",
+      "Bash(python:*)",
+      "Bash(curl:*)",
+      "Bash(taskkill //F //PID 80100)",
+      "Bash(taskkill //F //PID 66848)",
+      "Bash(taskkill //F //PID 74052)",
+      "Bash(netstat -ano)"
+    ]
+  }
+}

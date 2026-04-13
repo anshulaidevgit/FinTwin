@@ -1,0 +1,1190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FinTwin AI — Monte Carlo Simulator</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+<style>
+/* ─── reset & tokens ──────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #080d1a;
+  --surface:   #0e1628;
+  --card:      #131d33;
+  --border:    #1e2d4a;
+  --hover:     #1a2740;
+  --accent:    #6366f1;
+  --accent2:   #818cf8;
+  --green:     #10b981;
+  --amber:     #f59e0b;
+  --red:       #ef4444;
+  --text:      #f1f5f9;
+  --muted:     #64748b;
+  --subtle:    #94a3b8;
+  --radius:    10px;
+  --shadow:    0 4px 24px rgba(0,0,0,.45);
+}
+
+body {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ─── scrollbar ───────────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* ─── header ──────────────────────────────────────────────────────────── */
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 28px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+.logo {
+  width: 34px; height: 34px;
+  background: linear-gradient(135deg, var(--accent), #a78bfa);
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px;
+}
+header h1 { font-size: 1.15rem; font-weight: 700; letter-spacing: -.02em; }
+header span { color: var(--muted); font-size: .82rem; margin-left: auto; }
+
+/* ─── layout ──────────────────────────────────────────────────────────── */
+.app {
+  display: grid;
+  grid-template-columns: 360px 1fr;
+  gap: 0;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ─── sidebar ─────────────────────────────────────────────────────────── */
+.sidebar {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.section-title {
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+/* ─── search ──────────────────────────────────────────────────────────── */
+.search-row {
+  display: flex;
+  gap: 8px;
+}
+.search-row input {
+  flex: 1;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  font-size: .88rem;
+  outline: none;
+  transition: border-color .2s;
+  text-transform: uppercase;
+}
+.search-row input::placeholder { color: var(--muted); text-transform: none; }
+.search-row input:focus { border-color: var(--accent); }
+
+.btn {
+  padding: 9px 16px;
+  border-radius: var(--radius);
+  border: none;
+  font-size: .83rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all .15s;
+  display: flex; align-items: center; gap: 6px;
+  white-space: nowrap;
+}
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+}
+.btn-primary:hover { background: var(--accent2); }
+.btn-primary:active { transform: scale(.97); }
+.btn-ghost {
+  background: var(--card);
+  color: var(--subtle);
+  border: 1px solid var(--border);
+}
+.btn-ghost:hover { background: var(--hover); color: var(--text); }
+.btn-danger {
+  background: transparent;
+  color: var(--red);
+  border: none;
+  padding: 4px 8px;
+  font-size: .78rem;
+}
+.btn-danger:hover { color: #fca5a5; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ─── stock card ──────────────────────────────────────────────────────── */
+#stock-preview {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  display: none;
+  animation: fadeIn .2s ease;
+}
+#stock-preview.visible { display: block; }
+.stock-header { display: flex; justify-content: space-between; align-items: flex-start; }
+.stock-name { font-weight: 700; font-size: .95rem; }
+.stock-sym  { color: var(--accent2); font-size: .75rem; margin-top: 2px; }
+.stock-price { font-size: 1.3rem; font-weight: 700; text-align: right; }
+.stock-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.stat-box {
+  background: var(--surface);
+  border-radius: 7px;
+  padding: 8px 10px;
+}
+.stat-label { font-size: .67rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.stat-val   { font-size: .95rem; font-weight: 700; margin-top: 2px; }
+.stat-val.green { color: var(--green); }
+.stat-val.red   { color: var(--red); }
+.stat-val.amber { color: var(--amber); }
+
+.weight-row {
+  display: flex; align-items: center; gap: 10px; margin-top: 12px;
+}
+.weight-row label { font-size: .78rem; color: var(--subtle); }
+.weight-row input[type=range] { flex: 1; accent-color: var(--accent); cursor: pointer; }
+.weight-val { font-weight: 700; font-size: .88rem; min-width: 36px; text-align: right; }
+
+#add-stock-btn { width: 100%; margin-top: 8px; justify-content: center; }
+
+/* ─── portfolio list ──────────────────────────────────────────────────── */
+#portfolio-list { display: flex; flex-direction: column; gap: 8px; }
+.port-item {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  animation: fadeIn .2s ease;
+}
+.port-sym  { font-weight: 700; font-size: .88rem; min-width: 50px; }
+.port-name { color: var(--subtle); font-size: .75rem; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.port-weight-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.port-pct  { font-weight: 700; font-size: .88rem; color: var(--accent2); }
+
+.weight-slider-inline { accent-color: var(--accent); cursor: pointer; width: 80px; }
+
+.port-empty {
+  text-align: center; color: var(--muted);
+  font-size: .82rem; padding: 20px 0;
+}
+.weight-warning {
+  font-size: .75rem; color: var(--amber);
+  text-align: center; margin-top: 4px;
+  display: none;
+}
+.weight-warning.show { display: block; }
+
+/* ─── params ──────────────────────────────────────────────────────────── */
+.params-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.field label { display: block; font-size: .7rem; color: var(--muted); margin-bottom: 5px; text-transform: uppercase; letter-spacing: .05em; }
+.field input, .field select {
+  width: 100%;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  font-size: .88rem;
+  outline: none;
+  transition: border-color .2s;
+}
+.field input:focus, .field select:focus { border-color: var(--accent); }
+.field.full { grid-column: 1/-1; }
+
+#run-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 12px;
+  font-size: .92rem;
+  border-radius: var(--radius);
+  margin-top: 4px;
+}
+
+/* ─── main content ────────────────────────────────────────────────────── */
+.main {
+  overflow-y: auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* ─── empty state ─────────────────────────────────────────────────────── */
+#empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 12px;
+  color: var(--muted);
+  text-align: center;
+  padding: 60px 20px;
+}
+#empty-state .icon { font-size: 3rem; opacity: .4; }
+#empty-state h2 { font-size: 1.1rem; color: var(--subtle); }
+#empty-state p  { font-size: .85rem; max-width: 320px; }
+
+/* ─── results ─────────────────────────────────────────────────────────── */
+#results { display: none; flex-direction: column; gap: 20px; }
+#results.show { display: flex; }
+
+/* metric cards row */
+.metric-cards {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+.metric-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 12px;
+  text-align: center;
+  transition: border-color .2s;
+}
+.metric-card:hover { border-color: var(--accent); }
+.metric-card .label { font-size: .67rem; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 6px; }
+.metric-card .value { font-size: 1.05rem; font-weight: 800; }
+.metric-card .value.p5  { color: #ef4444; }
+.metric-card .value.p25 { color: #f97316; }
+.metric-card .value.p50 { color: #f1f5f9; }
+.metric-card .value.p75 { color: #34d399; }
+.metric-card .value.p95 { color: #10b981; }
+.metric-card .sub { font-size: .68rem; color: var(--muted); margin-top: 4px; }
+
+/* extra stats row */
+.extra-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.extra-stat {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.extra-stat .icon { font-size: 1.4rem; }
+.extra-stat .info .label { font-size: .67rem; color: var(--muted); }
+.extra-stat .info .value { font-size: 1rem; font-weight: 700; margin-top: 2px; }
+
+/* chart card */
+.chart-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.chart-header {
+  padding: 16px 20px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+}
+.chart-title { font-weight: 700; font-size: .92rem; }
+.chart-sub   { font-size: .75rem; color: var(--muted); }
+.chart-body  { padding: 16px 20px; }
+.chart-body canvas { max-height: 340px; }
+
+/* tabs */
+.tabs { display: flex; gap: 4px; }
+.tab {
+  padding: 5px 14px;
+  border-radius: 6px;
+  font-size: .78rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  color: var(--muted);
+  background: transparent;
+  transition: all .15s;
+}
+.tab:hover { color: var(--text); background: var(--hover); }
+.tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* bottom charts grid */
+.charts-2col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+/* legend row */
+.legend-row {
+  display: flex; gap: 16px; flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.legend-item { display: flex; align-items: center; gap: 6px; font-size: .74rem; color: var(--subtle); }
+.legend-swatch { width: 20px; height: 3px; border-radius: 2px; }
+
+/* sim meta */
+.sim-meta {
+  font-size: .72rem;
+  color: var(--muted);
+  text-align: right;
+}
+
+/* zoom controls */
+.zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.btn-zoom {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--subtle);
+  font-size: .72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all .15s;
+  white-space: nowrap;
+}
+.btn-zoom:hover { background: var(--hover); color: var(--text); border-color: var(--accent); }
+.zoom-hint {
+  font-size: .67rem;
+  color: var(--muted);
+  margin-top: 5px;
+  text-align: right;
+  user-select: none;
+}
+
+/* ─── toast ───────────────────────────────────────────────────────────── */
+#toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px);
+  background: #1e293b; border: 1px solid var(--border);
+  padding: 10px 20px; border-radius: 8px;
+  font-size: .83rem; color: var(--text);
+  transition: transform .25s ease;
+  z-index: 999; pointer-events: none;
+}
+#toast.show { transform: translateX(-50%) translateY(0); }
+
+/* ─── spinner ─────────────────────────────────────────────────────────── */
+.spinner {
+  width: 16px; height: 16px;
+  border: 2px solid rgba(255,255,255,.2);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin .6s linear infinite;
+  display: none;
+}
+.btn.loading .spinner { display: block; }
+.btn.loading .btn-text { display: none; }
+
+/* ─── animations ──────────────────────────────────────────────────────── */
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes spin    { to { transform: rotate(360deg); } }
+
+/* ─── responsive ──────────────────────────────────────────────────────── */
+@media (max-width: 900px) {
+  .app { grid-template-columns: 1fr; }
+  .sidebar { border-right: none; border-bottom: 1px solid var(--border); max-height: 55vh; }
+  .metric-cards { grid-template-columns: repeat(3, 1fr); }
+  .extra-stats  { grid-template-columns: repeat(2, 1fr); }
+  .charts-2col  { grid-template-columns: 1fr; }
+}
+@media (max-width: 500px) {
+  .metric-cards { grid-template-columns: repeat(2, 1fr); }
+}
+</style>
+</head>
+<body>
+
+<!-- ─── header ──────────────────────────────────────────────────────────────── -->
+<header>
+  <div class="logo">📈</div>
+  <h1>FinTwin <span style="color:var(--accent)">AI</span></h1>
+  <span>Monte Carlo Portfolio Simulator</span>
+</header>
+
+<!-- ─── app layout ──────────────────────────────────────────────────────────── -->
+<div class="app">
+
+  <!-- SIDEBAR ─────────────────────────────────────────────────────────────── -->
+  <aside class="sidebar">
+
+    <!-- stock search -->
+    <div>
+      <div class="section-title">Add Stock</div>
+      <div class="search-row">
+        <input id="sym-input" type="text" placeholder="Ticker symbol (e.g. AAPL)" maxlength="10" />
+        <button class="btn btn-ghost" id="fetch-btn" onclick="fetchStock()">
+          <span class="btn-text">Fetch</span>
+          <div class="spinner"></div>
+        </button>
+      </div>
+    </div>
+
+    <!-- stock preview card -->
+    <div id="stock-preview">
+      <div class="stock-header">
+        <div>
+          <div class="stock-name" id="s-name">—</div>
+          <div class="stock-sym"  id="s-sym">—</div>
+        </div>
+        <div class="stock-price" id="s-price">—</div>
+      </div>
+      <div class="stock-stats">
+        <div class="stat-box">
+          <div class="stat-label">Ann. Return (μ)</div>
+          <div class="stat-val green" id="s-mu">—</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Volatility (σ)</div>
+          <div class="stat-val amber" id="s-sigma">—</div>
+        </div>
+      </div>
+      <div class="weight-row">
+        <label>Weight</label>
+        <input type="range" id="weight-slider" min="1" max="100" value="50"
+               oninput="document.getElementById('weight-val').textContent=this.value+'%'" />
+        <span class="weight-val" id="weight-val">50%</span>
+      </div>
+      <button class="btn btn-primary" id="add-stock-btn" onclick="addStock()">
+        + Add to Portfolio
+      </button>
+    </div>
+
+    <!-- portfolio list -->
+    <div>
+      <div class="section-title">Portfolio</div>
+      <div id="portfolio-list">
+        <div class="port-empty">No stocks added yet.</div>
+      </div>
+      <div class="weight-warning" id="weight-warn">
+        ⚠ Weights must sum to 100%
+      </div>
+    </div>
+
+    <!-- simulation params -->
+    <div>
+      <div class="section-title">Simulation Parameters</div>
+      <div class="params-grid">
+        <div class="field">
+          <label>Initial Wealth ($)</label>
+          <input type="number" id="p-wealth" value="100000" min="1000" step="1000" />
+        </div>
+        <div class="field">
+          <label>Annual Expenses ($)</label>
+          <input type="number" id="p-expenses" value="0" min="0" step="1000" />
+        </div>
+        <div class="field">
+          <label>Horizon (Years)</label>
+          <input type="number" id="p-years" value="30" min="1" max="50" step="1" />
+        </div>
+        <div class="field">
+          <label>Simulations</label>
+          <select id="p-paths">
+            <option value="500">500 paths</option>
+            <option value="1000" selected>1 000 paths</option>
+            <option value="2000">2 000 paths</option>
+            <option value="5000">5 000 paths</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn btn-primary" id="run-btn" onclick="runSimulation()">
+      <span class="btn-text">▶ Run Simulation</span>
+      <div class="spinner"></div>
+    </button>
+
+  </aside>
+
+  <!-- MAIN ────────────────────────────────────────────────────────────────── -->
+  <main class="main">
+
+    <!-- empty state -->
+    <div id="empty-state">
+      <div class="icon">🎲</div>
+      <h2>Build your portfolio to begin</h2>
+      <p>Search for a ticker symbol on the left, add stocks to your portfolio, then click <strong>Run Simulation</strong>.</p>
+    </div>
+
+    <!-- results (hidden until simulation runs) -->
+    <div id="results">
+
+      <!-- percentile cards -->
+      <div class="metric-cards">
+        <div class="metric-card">
+          <div class="label">Pessimistic (P5)</div>
+          <div class="value p5"  id="r-p5">—</div>
+          <div class="sub">5 % of outcomes</div>
+        </div>
+        <div class="metric-card">
+          <div class="label">Below avg (P25)</div>
+          <div class="value p25" id="r-p25">—</div>
+          <div class="sub">25 % of outcomes</div>
+        </div>
+        <div class="metric-card">
+          <div class="label">Median (P50)</div>
+          <div class="value p50" id="r-p50">—</div>
+          <div class="sub">50 % of outcomes</div>
+        </div>
+        <div class="metric-card">
+          <div class="label">Above avg (P75)</div>
+          <div class="value p75" id="r-p75">—</div>
+          <div class="sub">75 % of outcomes</div>
+        </div>
+        <div class="metric-card">
+          <div class="label">Optimistic (P95)</div>
+          <div class="value p95" id="r-p95">—</div>
+          <div class="sub">95 % of outcomes</div>
+        </div>
+      </div>
+
+      <!-- extra stats -->
+      <div class="extra-stats">
+        <div class="extra-stat">
+          <span class="icon">📊</span>
+          <div class="info">
+            <div class="label">Average Outcome</div>
+            <div class="value" id="r-mean">—</div>
+          </div>
+        </div>
+        <div class="extra-stat">
+          <span class="icon">💀</span>
+          <div class="info">
+            <div class="label">Probability of Ruin</div>
+            <div class="value" id="r-ruin" style="color:var(--red)">—</div>
+          </div>
+        </div>
+        <div class="extra-stat">
+          <span class="icon">✌</span>
+          <div class="info">
+            <div class="label">Prob. of 2× Wealth</div>
+            <div class="value" id="r-double" style="color:var(--green)">—</div>
+          </div>
+        </div>
+        <div class="extra-stat">
+          <span class="icon">🚀</span>
+          <div class="info">
+            <div class="label">Prob. of 3× Wealth</div>
+            <div class="value" id="r-triple" style="color:var(--green)">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- FAN CHART ─────────────────────────────────────────────────────── -->
+      <div class="chart-card">
+        <div class="chart-header">
+          <div>
+            <div class="chart-title">Monte Carlo Fan Chart</div>
+            <div class="chart-sub">Percentile wealth paths over simulation horizon</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div class="tabs">
+              <button class="tab active" onclick="setFanMode('bands')" id="tab-bands">Bands</button>
+              <button class="tab"        onclick="setFanMode('paths')" id="tab-paths">Paths</button>
+              <button class="tab"        onclick="setFanMode('both')"  id="tab-both">Both</button>
+            </div>
+            <div class="zoom-controls">
+              <button class="btn-zoom" onclick="resetZoom('fan')">↺ Reset</button>
+            </div>
+          </div>
+        </div>
+        <div class="chart-body">
+          <div class="legend-row" id="fan-legend"></div>
+          <canvas id="fan-chart"></canvas>
+          <div class="zoom-hint">🖱 Scroll to zoom · Drag to pan · Double-click to reset</div>
+        </div>
+      </div>
+
+      <!-- BOTTOM 2 CHARTS ───────────────────────────────────────────────── -->
+      <div class="charts-2col">
+
+        <!-- distribution histogram -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">Final Wealth Distribution</div>
+              <div class="chart-sub">Frequency of outcomes after <span id="hist-years">—</span> years</div>
+            </div>
+            <div class="zoom-controls">
+              <button class="btn-zoom" onclick="resetZoom('hist')">↺ Reset</button>
+            </div>
+          </div>
+          <div class="chart-body">
+            <canvas id="hist-chart"></canvas>
+            <div class="zoom-hint">🖱 Scroll to zoom · Drag to pan</div>
+          </div>
+        </div>
+
+        <!-- stock price history -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <div>
+              <div class="chart-title">Stock Price History</div>
+              <div class="chart-sub">Last 12 months — select stock below</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <select id="history-select" onchange="renderHistoryChart()"
+                      style="background:var(--card);border:1px solid var(--border);color:var(--text);padding:5px 10px;border-radius:6px;font-size:.78rem;cursor:pointer;outline:none;">
+              </select>
+              <button class="btn-zoom" onclick="resetZoom('history')">↺ Reset</button>
+            </div>
+          </div>
+          <div class="chart-body">
+            <canvas id="history-chart"></canvas>
+            <div class="zoom-hint">🖱 Scroll to zoom · Drag to pan</div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="sim-meta" id="sim-meta"></div>
+
+    </div><!-- /results -->
+  </main>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────────────────────────────────────
+const state = {
+  portfolio:   [],   // [{symbol, name, weight, mu, sigma, history}]
+  simResult:   null,
+  fanMode:     'bands',
+  stockData:   {},   // symbol → fetched data
+};
+
+let fanChartInst   = null;
+let histChartInst  = null;
+let histChartInst2 = null;
+
+// Shared zoom plugin config
+const ZOOM_CFG = {
+  pan:  { enabled: true, mode: 'xy' },
+  zoom: {
+    wheel:  { enabled: true, speed: 0.08 },
+    pinch:  { enabled: true },
+    mode:   'xy',
+    onZoomComplete: ({ chart }) => chart.update('none'),
+  },
+};
+
+function resetZoom(which) {
+  const map = { fan: fanChartInst, hist: histChartInst, history: histChartInst2 };
+  const c = map[which];
+  if (c) c.resetZoom();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// UTILITIES
+// ─────────────────────────────────────────────────────────────────────────────
+const fmt = v => {
+  if (Math.abs(v) >= 1e6) return '$' + (v / 1e6).toFixed(2) + 'M';
+  if (Math.abs(v) >= 1e3) return '$' + (v / 1e3).toFixed(1) + 'K';
+  return '$' + Math.round(v).toLocaleString();
+};
+
+function toast(msg, ms = 2800) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), ms);
+}
+
+function setLoading(btnId, on) {
+  const btn = document.getElementById(btnId);
+  btn.classList.toggle('loading', on);
+  btn.disabled = on;
+}
+
+function totalWeight() {
+  return state.portfolio.reduce((s, a) => s + a.weight, 0);
+}
+
+function checkWeightWarn() {
+  const warn = document.getElementById('weight-warn');
+  const diff = Math.abs(totalWeight() - 100);
+  warn.classList.toggle('show', state.portfolio.length > 0 && diff > 1);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FETCH STOCK
+// ─────────────────────────────────────────────────────────────────────────────
+async function fetchStock() {
+  const sym = document.getElementById('sym-input').value.trim().toUpperCase();
+  if (!sym) { toast('Enter a ticker symbol.'); return; }
+
+  setLoading('fetch-btn', true);
+  try {
+    const res = await fetch(`/api/stock/${sym}`);
+    const data = await res.json();
+    if (!res.ok) { toast(`❌ ${data.detail || 'Not found'}`); return; }
+
+    state.stockData[sym] = data;
+
+    document.getElementById('s-name').textContent  = data.name;
+    document.getElementById('s-sym').textContent   = data.symbol;
+    document.getElementById('s-price').textContent = '$' + data.current_price.toLocaleString(undefined, {minimumFractionDigits:2});
+
+    const muEl = document.getElementById('s-mu');
+    muEl.textContent = (data.mu_pct > 0 ? '+' : '') + data.mu_pct + '%';
+    muEl.className = 'stat-val ' + (data.mu_pct >= 0 ? 'green' : 'red');
+
+    document.getElementById('s-sigma').textContent = data.sigma_pct + '%';
+
+    const preview = document.getElementById('stock-preview');
+    preview.classList.add('visible');
+
+    // set default weight to equal split
+    const existing = state.portfolio.find(a => a.symbol === sym);
+    if (!existing) {
+      const defaultW = state.portfolio.length === 0 ? 100 : Math.round(100 / (state.portfolio.length + 1));
+      document.getElementById('weight-slider').value = defaultW;
+      document.getElementById('weight-val').textContent = defaultW + '%';
+    }
+
+    toast(`✅ ${data.name} loaded`);
+  } catch (e) {
+    toast('❌ Network error — is the server running?');
+  } finally {
+    setLoading('fetch-btn', false);
+  }
+}
+
+document.getElementById('sym-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') fetchStock();
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ADD STOCK TO PORTFOLIO
+// ─────────────────────────────────────────────────────────────────────────────
+function addStock() {
+  const sym = document.getElementById('s-sym').textContent;
+  if (!sym || sym === '—') { toast('Fetch a stock first.'); return; }
+  const data = state.stockData[sym];
+  if (!data) return;
+
+  const weight = parseInt(document.getElementById('weight-slider').value, 10);
+
+  const existing = state.portfolio.findIndex(a => a.symbol === sym);
+  if (existing >= 0) {
+    state.portfolio[existing].weight = weight;
+    toast(`Updated ${sym} weight to ${weight}%`);
+  } else {
+    state.portfolio.push({ symbol: sym, name: data.name, weight, mu: data.mu, sigma: data.sigma, history: data.history });
+    toast(`Added ${sym} to portfolio`);
+  }
+
+  renderPortfolio();
+  checkWeightWarn();
+  document.getElementById('stock-preview').classList.remove('visible');
+  document.getElementById('sym-input').value = '';
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RENDER PORTFOLIO LIST
+// ─────────────────────────────────────────────────────────────────────────────
+function renderPortfolio() {
+  const el = document.getElementById('portfolio-list');
+  if (state.portfolio.length === 0) {
+    el.innerHTML = '<div class="port-empty">No stocks added yet.</div>';
+    return;
+  }
+
+  el.innerHTML = state.portfolio.map((a, i) => `
+    <div class="port-item" id="pi-${i}">
+      <span class="port-sym">${a.symbol}</span>
+      <span class="port-name">${a.name}</span>
+      <div class="port-weight-wrap">
+        <input type="range" class="weight-slider-inline" min="1" max="100" value="${a.weight}"
+               oninput="updateWeight(${i}, this.value)" />
+        <span class="port-pct" id="pw-${i}">${a.weight}%</span>
+      </div>
+      <button class="btn btn-danger" onclick="removeStock(${i})">✕</button>
+    </div>
+  `).join('');
+
+  // update history select
+  const sel = document.getElementById('history-select');
+  sel.innerHTML = state.portfolio.map(a => `<option value="${a.symbol}">${a.symbol}</option>`).join('');
+}
+
+function updateWeight(i, val) {
+  state.portfolio[i].weight = parseInt(val, 10);
+  document.getElementById(`pw-${i}`).textContent = val + '%';
+  checkWeightWarn();
+}
+
+function removeStock(i) {
+  const sym = state.portfolio[i].symbol;
+  state.portfolio.splice(i, 1);
+  renderPortfolio();
+  checkWeightWarn();
+  toast(`Removed ${sym}`);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RUN SIMULATION
+// ─────────────────────────────────────────────────────────────────────────────
+async function runSimulation() {
+  if (state.portfolio.length === 0) { toast('Add at least one stock first.'); return; }
+
+  const total = totalWeight();
+  if (Math.abs(total - 100) > 1) { toast(`⚠ Weights sum to ${total}% — they should sum to 100%.`); return; }
+
+  const wealth   = parseFloat(document.getElementById('p-wealth').value)   || 100000;
+  const expenses = parseFloat(document.getElementById('p-expenses').value) || 0;
+  const years    = parseInt(document.getElementById('p-years').value, 10)  || 30;
+  const paths    = parseInt(document.getElementById('p-paths').value, 10)  || 1000;
+
+  // normalise weights to fractions
+  const assets = state.portfolio.map(a => ({
+    symbol: a.symbol,
+    name:   a.name,
+    weight: a.weight / 100,
+    mu:     a.mu,
+    sigma:  a.sigma,
+  }));
+
+  setLoading('run-btn', true);
+  try {
+    const res  = await fetch('/api/simulate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ assets, initial_wealth: wealth, annual_expenses: expenses, years, num_paths: paths }),
+    });
+    const data = await res.json();
+    if (!res.ok) { toast(`❌ ${data.detail}`); return; }
+
+    state.simResult = { ...data, years, initialWealth: wealth, paths };
+    renderResults();
+    document.getElementById('empty-state').style.display = 'none';
+    document.getElementById('results').classList.add('show');
+    toast(`✅ Simulation complete in ${data.time_ms} ms`);
+  } catch (e) {
+    toast('❌ Simulation failed — check server.');
+  } finally {
+    setLoading('run-btn', false);
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RENDER RESULTS
+// ─────────────────────────────────────────────────────────────────────────────
+function renderResults() {
+  const r = state.simResult;
+  const p = r.percentiles;
+  const m = r.metrics;
+
+  document.getElementById('r-p5').textContent   = fmt(p.p5);
+  document.getElementById('r-p25').textContent  = fmt(p.p25);
+  document.getElementById('r-p50').textContent  = fmt(p.p50);
+  document.getElementById('r-p75').textContent  = fmt(p.p75);
+  document.getElementById('r-p95').textContent  = fmt(p.p95);
+  document.getElementById('r-mean').textContent   = fmt(m.mean);
+  document.getElementById('r-ruin').textContent   = m.prob_ruin + '%';
+  document.getElementById('r-double').textContent = m.prob_double + '%';
+  document.getElementById('r-triple').textContent = m.prob_triple + '%';
+  document.getElementById('hist-years').textContent = r.years;
+  document.getElementById('sim-meta').textContent =
+    `${r.paths.toLocaleString()} paths · ${r.years}-year horizon · computed in ${r.time_ms} ms`;
+
+  renderFanChart();
+  renderHistogram();
+  renderHistoryChart();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FAN CHART
+// ─────────────────────────────────────────────────────────────────────────────
+function setFanMode(mode) {
+  state.fanMode = mode;
+  ['bands','paths','both'].forEach(m => {
+    document.getElementById('tab-' + m).classList.toggle('active', m === mode);
+  });
+  renderFanChart();
+}
+
+function renderFanChart() {
+  const r     = state.simResult;
+  const bands = r.bands;
+  const labels = bands.time_years;
+  const mode   = state.fanMode;
+
+  const datasets = [];
+
+  if (mode === 'paths' || mode === 'both') {
+    r.sample_paths.forEach((path, i) => {
+      datasets.push({
+        data: path,
+        borderColor: 'rgba(99,102,241,0.07)',
+        borderWidth: 1,
+        fill: false,
+        pointRadius: 0,
+        tension: 0.3,
+        label: i === 0 ? 'Sample paths' : '',
+      });
+    });
+  }
+
+  if (mode === 'bands' || mode === 'both') {
+    // Order matters for fill between datasets
+    datasets.push(
+      // p95 → fill to p5 (index +4 relative)
+      { label: 'P95', data: bands.p95, borderColor: 'rgba(16,185,129,.45)', borderWidth: 1.2,
+        fill: '+4', backgroundColor: 'rgba(99,102,241,.07)', pointRadius: 0, tension: 0.3, borderDash: [4,3] },
+      // p75 → fill to p25 (index +2 relative)
+      { label: 'P75', data: bands.p75, borderColor: 'rgba(52,211,153,.55)', borderWidth: 1.2,
+        fill: '+2', backgroundColor: 'rgba(52,211,153,.12)', pointRadius: 0, tension: 0.3 },
+      // p50 — median (no fill)
+      { label: 'Median (P50)', data: bands.p50, borderColor: '#f1f5f9', borderWidth: 2.5,
+        fill: false, pointRadius: 0, tension: 0.3 },
+      // p25 — boundary
+      { label: 'P25', data: bands.p25, borderColor: 'rgba(251,146,60,.45)', borderWidth: 1.2,
+        fill: false, pointRadius: 0, tension: 0.3 },
+      // p5 — boundary
+      { label: 'P5', data: bands.p5, borderColor: 'rgba(239,68,68,.45)', borderWidth: 1.2,
+        fill: false, pointRadius: 0, tension: 0.3, borderDash: [4,3] },
+    );
+  }
+
+  // legend
+  if (mode !== 'paths') {
+    document.getElementById('fan-legend').innerHTML = [
+      ['P5',  '#ef4444'],
+      ['P25', '#fb923c'],
+      ['P50 (Median)', '#f1f5f9'],
+      ['P75', '#34d399'],
+      ['P95', '#10b981'],
+    ].map(([l,c]) => `<div class="legend-item"><div class="legend-swatch" style="background:${c}"></div>${l}</div>`).join('');
+  } else {
+    document.getElementById('fan-legend').innerHTML = '';
+  }
+
+  const ctx = document.getElementById('fan-chart');
+  if (fanChartInst) { fanChartInst.destroy(); fanChartInst = null; }
+  ctx.ondblclick = () => fanChartInst && fanChartInst.resetZoom();
+
+  fanChartInst = new Chart(ctx, {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      animation: { duration: 400 },
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1e293b',
+          borderColor: '#334155',
+          borderWidth: 1,
+          callbacks: {
+            label: ctx => ctx.dataset.label ? `${ctx.dataset.label}: ${fmt(ctx.parsed.y)}` : null,
+            title: items => `Year ${items[0].label}`,
+          },
+          filter: item => !!item.dataset.label,
+        },
+        zoom: ZOOM_CFG,
+      },
+      scales: {
+        x: {
+          grid: { color: 'rgba(255,255,255,.04)' },
+          ticks: { color: '#64748b', maxTicksLimit: 10 },
+          title: { display: true, text: 'Years', color: '#64748b', font: { size: 11 } },
+        },
+        y: {
+          grid: { color: 'rgba(255,255,255,.04)' },
+          ticks: { color: '#64748b', callback: v => fmt(v) },
+          title: { display: true, text: 'Portfolio Value', color: '#64748b', font: { size: 11 } },
+        },
+      },
+    },
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HISTOGRAM
+// ─────────────────────────────────────────────────────────────────────────────
+function renderHistogram() {
+  const h    = state.simResult.histogram;
+  const p    = state.simResult.percentiles;
+  const init = state.simResult.initialWealth;
+
+  const colors = h.bin_centers.map(c => {
+    if (c < p.p25)  return 'rgba(239,68,68,.7)';
+    if (c < p.p50)  return 'rgba(251,146,60,.7)';
+    if (c < p.p75)  return 'rgba(99,102,241,.7)';
+    return 'rgba(16,185,129,.7)';
+  });
+
+  const ctx = document.getElementById('hist-chart');
+  if (histChartInst) { histChartInst.destroy(); histChartInst = null; }
+  ctx.ondblclick = () => histChartInst && histChartInst.resetZoom();
+
+  histChartInst = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: h.bin_centers.map(v => fmt(v)),
+      datasets: [{
+        label: 'Frequency',
+        data: h.counts,
+        backgroundColor: colors,
+        borderColor: 'transparent',
+        borderRadius: 3,
+        barPercentage: 0.95,
+        categoryPercentage: 1,
+      }],
+    },
+    options: {
+      responsive: true,
+      animation: { duration: 400 },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1e293b',
+          borderColor: '#334155',
+          borderWidth: 1,
+          callbacks: {
+            title: items => `~${items[0].label}`,
+            label: ctx => `Count: ${ctx.parsed.y}`,
+          },
+        },
+        zoom: ZOOM_CFG,
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          ticks: { color: '#64748b', maxTicksLimit: 8, maxRotation: 30, font: { size: 10 } },
+          title: { display: true, text: 'Final Wealth', color: '#64748b', font: { size: 11 } },
+        },
+        y: {
+          grid: { color: 'rgba(255,255,255,.04)' },
+          ticks: { color: '#64748b' },
+          title: { display: true, text: 'Paths', color: '#64748b', font: { size: 11 } },
+        },
+      },
+    },
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// STOCK PRICE HISTORY CHART
+// ─────────────────────────────────────────────────────────────────────────────
+function renderHistoryChart() {
+  const sel = document.getElementById('history-select');
+  const sym = sel.value;
+  if (!sym) return;
+
+  const asset = state.portfolio.find(a => a.symbol === sym);
+  if (!asset || !asset.history) return;
+
+  const { dates, prices } = asset.history;
+
+  const ctx = document.getElementById('history-chart');
+  if (histChartInst2) { histChartInst2.destroy(); histChartInst2 = null; }
+  ctx.ondblclick = () => histChartInst2 && histChartInst2.resetZoom();
+
+  // compute colour based on direction
+  const up = prices[prices.length - 1] >= prices[0];
+  const lineColor = up ? '#10b981' : '#ef4444';
+  const fillColor = up ? 'rgba(16,185,129,.08)' : 'rgba(239,68,68,.08)';
+
+  histChartInst2 = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: dates,
+      datasets: [{
+        label: sym,
+        data: prices,
+        borderColor: lineColor,
+        borderWidth: 2,
+        backgroundColor: fillColor,
+        fill: 'origin',
+        pointRadius: 0,
+        tension: 0.3,
+      }],
+    },
+    options: {
+      responsive: true,
+      animation: { duration: 300 },
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1e293b',
+          borderColor: '#334155',
+          borderWidth: 1,
+          callbacks: {
+            label: ctx => `${sym}: $${ctx.parsed.y.toFixed(2)}`,
+            title: items => items[0].label,
+          },
+        },
+        zoom: ZOOM_CFG,
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          ticks: {
+            color: '#64748b',
+            maxTicksLimit: 6,
+            callback: (_, i) => {
+              const d = dates[i];
+              return d ? d.slice(0, 7) : '';
+            },
+          },
+        },
+        y: {
+          grid: { color: 'rgba(255,255,255,.04)' },
+          ticks: { color: '#64748b', callback: v => '$' + v.toFixed(0) },
+          title: { display: true, text: 'Price (USD)', color: '#64748b', font: { size: 11 } },
+        },
+      },
+    },
+  });
+}
+</script>
+</body>
+</html>
